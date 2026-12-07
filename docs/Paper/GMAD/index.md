@@ -1,3 +1,11 @@
+---
+title: GMAD
+date: 2026-12-06
+tags:
+  - demosaicing
+  - hard patch检索
+---
+
 # Generative Model-Assisted Demosaicing for Cross-multispectral Cameras
 
 ## Gap
