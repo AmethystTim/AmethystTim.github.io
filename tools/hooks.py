@@ -1,4 +1,5 @@
 """Generate navigation, library and home collections directly from the files."""
+import hashlib
 import html
 import json
 import posixpath
@@ -40,6 +41,11 @@ def groups(records):
     for record in records:
         counts[record['group']] = counts.get(record['group'], 0) + 1
     return sorted(counts.items(), key=lambda item: group_order(item[0]))
+
+
+def section_url(key):
+    """Sections are browsed in the library; the blog keeps its own index."""
+    return 'blog/' if key == 'blog' else 'library/?category=' + quote(key)
 
 
 def metadata(path):
@@ -85,6 +91,26 @@ def tree(paths, prefix=''):
     return result
 
 
+def versioned(items, docs):
+    """Add a content hash to local scripts and styles.
+
+    GitHub Pages lets browsers cache files for 10 minutes; a new page must not
+    run with last version's script.
+    """
+    output = []
+    for item in items:
+        path = str(getattr(item, 'path', item))
+        file = docs / path
+        if '://' not in path and '?' not in path and file.is_file():
+            path += '?v=' + hashlib.sha256(file.read_bytes()).hexdigest()[:10]
+            if isinstance(item, str):
+                item = path
+            else:
+                item.path = path
+        output.append(item)
+    return output
+
+
 def on_config(config):
     docs = Path(config.docs_dir)
     existing = {path.relative_to(docs).as_posix() for path in docs.rglob('*.md')}
@@ -118,6 +144,8 @@ def on_config(config):
         nav.append({'更多记录': tree(other)})
     nav.append({'关于': 'about/index.md'})
     config.nav = nav
+    config.extra_javascript = versioned(config.extra_javascript, docs)
+    config.extra_css = versioned(config.extra_css, docs)
     return config
 
 
@@ -146,7 +174,7 @@ def on_files(files, config):
         RECORDS.append({'path': path, 'title': title, 'url': file.url, 'section': section, 'date': str(stamp), 'category': category, 'group': group_of(path, section, category), 'search': (title + ' ' + path + ' ' + ' '.join(map(str, meta.get('tags', [])))).lower()})
     collections = []
     for key, name, en, symbol, description in SECTIONS:
-        collections.append({'name': name, 'en': en, 'symbol': symbol, 'description': description, 'url': key + '/', 'count': sum(record['section'] == key for record in RECORDS)})
+        collections.append({'name': name, 'en': en, 'symbol': symbol, 'description': description, 'url': section_url(key), 'count': sum(record['section'] == key for record in RECORDS)})
     config.extra['collections'] = collections
     config.extra['recent_posts'] = sorted((record for record in RECORDS if record['section'] == 'blog'), key=lambda r: r['date'], reverse=True)[:3]
     return files
@@ -221,6 +249,11 @@ def on_page_markdown(markdown, page, config, files):
     if path in {'课程笔记/index.md', 'Paper/index.md', '比赛/index.md'}:
         key = path.split('/')[0]
         records = [record for record in RECORDS if record['section'] == key]
+        # Old section URLs open the library on that section; the list below
+        # stays as a fallback without JavaScript.
+        library = get_relative_url('library/', page.url) + '?category=' + quote(key)
+        markdown += f'\n\n<script>location.replace({json.dumps(library)})</script>\n'
+        markdown += f'\n<p><a href="{html.escape(library, quote=True)}">在文档库中按分类浏览 →</a></p>\n'
         markdown += '\n\n## 全部记录\n'
         for group, _ in groups(records):
             markdown += f'\n### {group}\n\n'

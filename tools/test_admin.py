@@ -206,6 +206,11 @@ class AdminServer(unittest.TestCase):
         with holder:
             holder.listen()
             port = holder.getsockname()[1]
+            try:
+                socket.create_connection(('::1', port), timeout=0.3).close()
+            except OSError:
+                # e.g. a TUN/proxy adapter intercepting loopback: nothing to test.
+                self.skipTest('IPv6 loopback connections are blocked here')
             self.assertTrue(admin.port_open(port))
             self.assertNotEqual(admin.free_port(port), port)
 
